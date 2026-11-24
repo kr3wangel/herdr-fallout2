@@ -10,9 +10,16 @@ additions, kept as a separate layout (`fallout2`) so the original stays untouche
 
 - **Context tokens per companion.** The MAP screen lists every settlement, its quests and where
   each companion is. Each Claude Code companion shows the tokens in its context window and what
-  is left, with a gauge and a fleet total. Read every 30 seconds from Claude Code's local session
-  logs under `~/.claude/projects/` by one read-only `sh` script; only token counts, the model
+  is left, with a gauge and a fleet total. Read every 30 seconds, while a Claude Code companion is
+  running, from Claude Code's local session logs under `~/.claude/projects/` by one read-only `sh`
+  script; only token counts, the model
   name and a timestamp are read. No network.
+- **Session names.** Each Claude Code companion shows the name other Claude Code sessions know
+  it by (`apertum-e4`, or its title once it has one) on the MAP rows, the DATA and telemetry
+  cards and in pane headers, as `t5 Title - apertum-e4`, so you can tell one agent which other
+  agent to talk to. Hover for the full session id. Read from Claude Code's registry of running
+  sessions, `~/.claude/sessions/<pid>.json`: only the pid, session id, name and folder are taken,
+  and the `.key` files beside them are never opened.
 - **A map of Ljubljana for quests.** OPEN MAP shows the city in ASCII with a numbered pin per
   settlement and a star per companion. Placement is decorative.
 

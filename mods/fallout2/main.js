@@ -6,7 +6,7 @@ import { props,spaces,agents,panes,machines,focused,theme,settings,shared,setSha
 import { div,svg,h_flex,v_flex,pal,txt,root,btn,rule,signal,open,menu,close,shell,award } from "./kit.js";
 import { Hacking,Salvage } from "./games.js";
 import { parseNetwork,parseBattery } from "./telemetry.js";
-import { mapScreen,watchContext,WorldMap,zoomOf } from "./map.js";
+import { mapScreen,watchContext,WorldMap,zoomOf,peerName,withPeer } from "./map.js";
 
 const REPLACED={main:"my-herdr",terminals:"my-terminals",win98:"win98-dark"};
 const TITLES={fallout:"Fallout",fallout2:"Fallout 2",main:"Herdr",terminals:"Terminals",win98:"Windows 98",winxp:"Windows XP","herdr-t3":"Herdr T3","main-folders":"Space Folders","herdr-sim":"Herdr Sim",cockpit:"Cockpit",traveler:"Traveler",lcars:"LCARS"};
@@ -31,10 +31,10 @@ class Top {
   }
 }
 class Sidebar {
-  init(_p,cx){this.w=280;watchContext(cx,()=>(shared("fallout2.section")??"DATA")==="MAP");}
+  init(_p,cx){this.w=280;watchContext(cx,()=>true);}
   render(){const c=pal(),mode=shared("fallout2.section")??"DATA",all=agents(),ss=spaces();setAgentOrder(all.map(a=>a.address));
     let content=v_flex().w_full().gap(5);
-    if(mode==="DATA")content=content.child(rule("SETTLEMENTS / WORKSPACES")).children(ss.map(s=>card("space-"+s.id,(s.active?"▣ ":"□ ")+s.name,machineName(s.machine)+" · "+s.tabs.length+" quests · "+(s.status??"no agents"),()=>run("space.select",{id:s.id}),s.active).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("space",{id:s.id});}))).child(btn("new-space","+ SETTLEMENT",()=>run("space.new",{}))).child(rule("COMPANIONS / LIVE AGENTS")).children(all.map(a=>card("agent-"+a.address,agentName(a),a.address+" · "+a.status+" · "+a.space_name,()=>goAgent(a),a.focused).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("agent",{terminal:a.address,pinned:a.pinned});}))).when(!all.length,e=>e.child(txt("No agents reporting status.",11,c.faint)));
+    if(mode==="DATA")content=content.child(rule("SETTLEMENTS / WORKSPACES")).children(ss.map(s=>card("space-"+s.id,(s.active?"▣ ":"□ ")+s.name,machineName(s.machine)+" · "+s.tabs.length+" quests · "+(s.status??"no agents"),()=>run("space.select",{id:s.id}),s.active).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("space",{id:s.id});}))).child(btn("new-space","+ SETTLEMENT",()=>run("space.new",{}))).child(rule("COMPANIONS / LIVE AGENTS")).children(all.map(a=>card("agent-"+a.address,agentName(a),a.address+(peerName(a.address)?" · "+peerName(a.address):"")+" · "+a.status+" · "+a.space_name,()=>goAgent(a),a.focused).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("agent",{terminal:a.address,pinned:a.pinned});}))).when(!all.length,e=>e.child(txt("No agents reporting status.",11,c.faint)));
     if(mode==="STAT"){const needs=all.filter(a=>a.status==="blocked"||a.status==="done");content=content.child(rule("LIVE OPERATIONS")).child(h_flex().gap(12).items_center().child(div().id("service-bot").cursor_pointer().tooltip("Pet the field service robot.").on_click(()=>{award("Good Neighbor");open("dossier",{secret:"robot"});}).child(emblem("robot",104))).child(v_flex().gap(8).child(txt(ss.length+" SETTLEMENTS",12)).child(txt(all.length+" COMPANIONS",12)).child(txt(needs.length+" OBJECTIVES",12))))
       .child(txt("Counts above come from Herdr.",10,c.faint)).child(rule("STATUS / REAL AGENT REPORTS")).children(["working","blocked","done","idle"].map(s=>h_flex().h(25).gap(8).items_center().child(signal(s)).child(txt(s,12)).child(div().flex_1()).child(txt(all.filter(a=>a.status===s).length,15))))
       .child(rule("ATTENTION OBJECTIVES")).children(needs.map(a=>card("objective-"+a.address,agentName(a),a.status==="blocked"?"Needs your input · "+a.address:"Finished unseen · "+a.address,()=>goAgent(a))))
@@ -49,7 +49,7 @@ class Tabs {
   render(){const c=pal(),s=spaces().find(s=>s.active);return root().bg(c.metal).child(h_flex().size_full().gap(5).px(8).items_center().child(txt("QUESTS",10,c.paper)).child(h_flex().id("quest-scroll").flex_1().min_w(0).overflow_x_scrollbar().gap(5).children((s?.tabs??[]).map(t=>btn("tab-"+t.id,(t.active?"▣ ":"□ ")+t.name+(t.settled?" [parked]":""),()=>run("tab.select",{id:t.id}),t.active).tooltip(t.name+" · "+(t.status??"no agent status")).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("tab",{id:t.id,settled:t.settled});})))).child(btn("new-tab","+",()=>run("tab.new",{})).tooltip("New quest / terminal tab")));}
 }
 class Pane {
-  render(){const c=pal(),p=panes().find(p=>p.pane===props()?.pane);return root().bg(c.metal).child(h_flex().size_full().px(8).gap(7).items_center().child(signal(p?.status)).child(txt(p?.terminal??"MOD",10)).child(txt(p?.title??"TERMINAL",11,c.paper).flex_1().truncate()).child(btn("pane-more","···",()=>menu("pane",{pane:p?.pane,terminal:p?.terminal})).h(22)).child(btn("pane-zoom",p?.zoomed?"↙":"↗",()=>p&&run("pane.zoom",{pane:p.pane})).h(22)));}
+  render(){const c=pal(),p=panes().find(p=>p.pane===props()?.pane);return root().bg(c.metal).child(h_flex().size_full().px(8).gap(7).items_center().child(signal(p?.status)).child(txt(p?.terminal??"MOD",10)).child(txt(p?.terminal?withPeer(p.title,p.terminal):(p?.title??"TERMINAL"),11,c.paper).flex_1().truncate()).child(btn("pane-more","···",()=>menu("pane",{pane:p?.pane,terminal:p?.terminal})).h(22)).child(btn("pane-zoom",p?.zoomed?"↙":"↗",()=>p&&run("pane.zoom",{pane:p.pane})).h(22)));}
 }
 class Footer {
   init(_p,cx){this.net="LINK ?";this.netInfo="Local network status not read yet";this.battery=null;this.last="Pending";this.refresh(cx);cx.timer.every(30000,cx=>this.refresh(cx));}
@@ -70,7 +70,7 @@ class Help {
   render(){const c=pal();return shell("VAULT FIELD MANUAL",v_flex().id("manual-scroll").overflow_y_scrollbar().gap(9)
     .child(txt("WELCOME, FIELD OPERATOR.",20)).child(txt("The console is ready. Your existing work stays live.",12))
     .child(rule("YOUR WORK, THROUGH A PIP-BOY"))
-    .children(["DATA • Settlements are workspaces; quests are tabs; companions are your actual agents.","STAT • Real working / blocked / done / idle reports. Click an objective to reach its agent.","MAP • Settlements, quests and where each companion is, with each Claude Code companion's context tokens used and left. OPEN MAP shows them pinned on Ljubljana in ASCII. A schematic, not a GPS map.","INV • Two playable holotapes and your discovery badges.","RADIO • A visual fictional station. Reward chimes are muted by default."].map(s=>txt(s,12)))
+    .children(["DATA • Settlements are workspaces; quests are tabs; companions are your actual agents.","STAT • Real working / blocked / done / idle reports. Click an objective to reach its agent.","MAP • Settlements, quests and where each companion is, with each Claude Code companion's context tokens used and left and its session name (what other Claude Code sessions call it), also shown in pane headers as t5 Title - name. OPEN MAP shows them pinned on Ljubljana in ASCII. A schematic, not a GPS map.","INV • Two playable holotapes and your discovery badges.","RADIO • A visual fictional station. Reward chimes are muted by default."].map(s=>txt(s,12)))
     .child(rule("CONTROLS"))
     .children(["Fallout ▾ opens the native layout switcher. Right-click a settlement, quest or companion for actions.","Pane ··· offers splits, zoom and close. Original terminal keys and selection stay available.","PHOSPHOR changes green / amber chrome. MOTION stops all decorative animation. Light/dark follows Herdr appearance.","Network and battery are local macOS readings every 30s. LINK UP is not proof of Internet access. No battery hardware: no battery badge."].map(s=>txt(s,11,c.faint)))
     .child(rule("SERVICE BULLETIN / DISCOVERIES"))

@@ -2,7 +2,7 @@
 // gazetteer of quests (tabs) and where every companion (agent) is, plus each Claude Code companion's context window: tokens held now
 // and what is left. The same map opens larger as a dialog (role "worldmap").
 
-import { spaces, agents, panes, machines, run, shared, setShared, exec, checking, theme, settings } from "herdr";
+import { spaces, agents, panes, machines, terminals, run, shared, setShared, exec, checking, theme, settings } from "herdr";
 import { div, h_flex, v_flex, pal, txt, btn, rule, signal, shell, open } from "./kit.js";
 import { SITES, fitArt, compose, siteOf, pinLabel } from "./maplayout.js";
 
@@ -11,6 +11,7 @@ const ROW = 18; // one quest or companion row
 import { SCRIPT, dirFor, parseProbe, assign, fmtTokens, summarize } from "./context.js";
 
 const CTX_KEY = "fallout2.ctx";
+const PEER_KEY = "fallout2.peers"; // { address: { name, sid } }: each companion's Claude Code session
 const REFRESH = 30000; // how often context readings are taken while a map is shown
 const MAX_QUESTS = 6; // quests listed per settlement before "+N more"
 
@@ -19,6 +20,32 @@ const MAX_QUESTS = 6; // quests listed per settlement before "+N more"
 const isClaude = (a) => a.app === "claude-code" || a.program?.key === "claude" || /claude/i.test(a.program?.name ?? "");
 const machineName = (m) => m ?? "LOCAL";
 export const zoomOf = () => Number(settings()?.zoom) || 1;
+/** Every process id Herdr reports for a terminal (any numeric "…pid" field, two levels deep). */
+function pidsOf(address) {
+  const t = terminals().find((t) => t.address === address), found = [];
+  const look = (o, depth) => {
+    if (!o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === "number" && /pid/i.test(k) && v > 1) found.push(v);
+      else if (depth < 2) look(v, depth + 1);
+    }
+  };
+  look(t, 0);
+  return found;
+}
+
+/** The name other Claude Code sessions know this companion's session by, or null. */
+export function peerName(address) {
+  return /** @type {Record<string, any>} */ (shared(PEER_KEY) ?? {})[address]?.name || null;
+}
+
+/** "Title - peer-name"; the title alone when there is no name or the two are the same. */
+export function withPeer(title, address) {
+  const name = peerName(address);
+  if (!name || name === title) return title;
+  return title ? `${title} - ${name}` : name;
+}
+
 let probing = false;
 let lastProbe = 0;
 
@@ -35,17 +62,22 @@ async function refreshContext() {
       if (!cwd) continue;
       const machine = ss.find((s) => s.id === a.space)?.machine ?? null;
       if (!byMachine.has(machine)) byMachine.set(machine, []);
-      byMachine.get(machine).push({ address: a.address, seq: a.seq, dir: dirFor(cwd) });
+      byMachine.get(machine).push({ address: a.address, seq: a.seq, dir: dirFor(cwd), title: a.title, pids: pidsOf(a.address) });
     }
-    const next = {};
+    const next = {}, peers = {};
     for (const [machine, targets] of byMachine) {
       try {
         const dirs = [...new Set(targets.map((t) => t.dir))];
         const r = await exec("sh", ["-c", SCRIPT, "fallout2-context", ...dirs], { on: machine, timeout: 10000 });
-        if (r.code === 0) Object.assign(next, assign(targets, parseProbe(r.stdout)));
+        if (r.code === 0) {
+          const paired = assign(targets, parseProbe(r.stdout));
+          Object.assign(next, paired.readings);
+          Object.assign(peers, paired.peers);
+        }
       } catch { /* no sh, machine unreachable: those companions show no reading */ }
     }
     if (JSON.stringify(next) !== JSON.stringify(shared(CTX_KEY) ?? {})) setShared(CTX_KEY, next);
+    if (JSON.stringify(peers) !== JSON.stringify(shared(PEER_KEY) ?? {})) setShared(PEER_KEY, peers);
   } finally {
     probing = false;
   }
@@ -73,6 +105,12 @@ function clock(ts) {
 function agentName(a) { return a.title || a.program?.name || a.app || a.address; }
 
 function ctxTip(a, e) {
+  const peer = /** @type {Record<string, any>} */ (shared(PEER_KEY) ?? {})[a.address];
+  const who = peer ? ` · session ${peer.name || "unnamed"} (${peer.sid})` : "";
+  return ctxTipBody(a, e) + who;
+}
+
+function ctxTipBody(a, e) {
   if (e) return `${agentName(a)} · context ${fmtTokens(e.used)} of ${fmtTokens(e.window)} used (${e.pct}%), ${fmtTokens(e.left)} left · ${e.model || "model unknown"} · last reply ${clock(e.ts)}`;
   return isClaude(a) ? `${agentName(a)} · no context reading yet (no session log found for its folder)` : `${agentName(a)} · context is read for Claude Code companions only`;
 }
@@ -92,7 +130,7 @@ function companionCard(a, e, width, prefix) {
     .hover((s) => s.bg(theme().hover)).tooltip(ctxTip(a, e))
     .on_click(() => run("agent.focus", { terminal: a.address }))
     .child(h_flex().gap(6).items_center().child(signal(a.status)).child(txt(agentName(a), 12).flex_1().min_w(0).truncate()))
-    .child(txt(`${a.address} · ${a.status} · ${a.space_name} › ${a.tab_name}`, 10, c.faint).truncate());
+    .child(txt(`${a.address}${peerName(a.address) ? " · " + peerName(a.address) : ""} · ${a.status} · ${a.space_name} › ${a.tab_name}`, 10, c.faint).truncate());
   if (e) {
     card = card
       .child(h_flex().gap(6).items_center().child(gauge(e.pct, Math.max(60, width - 96), low)).child(txt(`${e.pct}% USED`, 10, low ? c.danger : c.ink)))
@@ -171,13 +209,14 @@ export function mapPanel(width, prefix, withMap = true) {
         .when(s.active, (el) => el.child(txt("◄ YOU", 9, c.paper).flex_none())));
       const tabs = s.tabs.slice(0, MAX_QUESTS);
       const unit = (a) => {
-        const e = ctx[a.address], low = e && e.left / e.window < 0.15;
+        const e = ctx[a.address], low = e && e.left / e.window < 0.15, peer = peerName(a.address);
         return h_flex().id(`${prefix}-unit-${a.address}`).h(ROW).gap(4).items_center().pl(INDENT + 10).pr(4).cursor_pointer()
           .bg(a.focused ? c.ink + "30" : c.well).hover((st) => st.bg(theme().hover)).tooltip(ctxTip(a, e))
           .on_click(() => run("agent.focus", { terminal: a.address }))
           .child(div().flex_none().text_size(10).text_color(statusColor(a.status)).child("*"))
           .child(txt(a.address, 10).flex_none())
           .child(txt(agentName(a), 10, c.faint).flex_1().min_w(0).truncate())
+          .when(Boolean(peer) && peer !== agentName(a), (el) => el.child(txt("- " + peer, 10, c.ink).flex_none()))
           .when(Boolean(e), (el) => el.child(txt(`${fmtTokens(e.left)} left`, 10, low ? c.danger : c.paper).flex_none()));
       };
       for (const t of tabs) {
