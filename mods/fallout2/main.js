@@ -6,6 +6,7 @@ import { props,spaces,agents,panes,machines,focused,theme,settings,shared,setSha
 import { div,svg,h_flex,v_flex,pal,txt,root,btn,rule,signal,open,menu,close,shell,award } from "./kit.js";
 import { Hacking,Salvage } from "./games.js";
 import { parseNetwork,parseBattery } from "./telemetry.js";
+import { ago,groupCounts,isStale } from "./sidebar.js";
 import { mapScreen,watchContext,WorldMap,zoomOf,peerName,withPeer } from "./map.js";
 
 const REPLACED={main:"my-herdr",terminals:"my-terminals",win98:"win98-dark"};
@@ -15,16 +16,26 @@ function agentName(a){return a.title||a.program?.name||a.app||a.address;}
 function goAgent(a){run("agent.focus",{terminal:a.address});}
 function emblem(name,size=50){return svg("mods/fallout2/assets/"+name+".svg").size(size).text_color(pal().ink);}
 function card(id,label,sub,action,on=false){const c=pal();return v_flex().id(id).w_full().flex_none().p(8).gap(4).border_l(3).border_color(on?c.ink:c.edge).bg(on?theme().selected:c.well).cursor_pointer().hover(s=>s.bg(theme().hover)).on_click((e,cx)=>{action?.();cx.notify();}).child(txt(label,12).truncate()).child(txt(sub,10,c.faint).truncate());}
-function machineName(m){return m??"LOCAL";}
-function agentCard(a){return card("agent-"+a.address,agentName(a),a.address+(peerName(a.address)?" · "+peerName(a.address):"")+" · "+a.status,()=>goAgent(a),a.focused).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("agent",{terminal:a.address,pinned:a.pinned});});}
-function companions(all,ss){const c=pal(),folded=shared("fallout2.folded")??[],known=new Set(ss.map(s=>s.id));
-  const groups=ss.map(s=>{const mine=all.filter(a=>a.space===s.id);if(!mine.length)return null;
-    const open=s.active||!folded.includes(s.id),flag=mine.find(a=>a.status==="blocked")??mine.find(a=>a.status==="done");
-    const head=h_flex().id("group-"+s.id).w_full().flex_none().gap(6).items_center().py(4).cursor_pointer().hover(st=>st.bg(theme().hover))
-      .on_click((_e,cx)=>{if(s.active)return;setShared("fallout2.folded",open?[...folded,s.id]:folded.filter(x=>x!==s.id));cx.notify();})
-      .child(txt(s.active?"▣":open?"▾":"▸",11,c.faint)).child(txt(s.name.toUpperCase(),11)).child(txt("· "+mine.length+(mine.length===1?" agent":" agents"),10,c.faint))
-      .when(!open&&!!flag,e=>e.child(signal(flag?.status)));
-    return v_flex().w_full().flex_none().gap(4).child(head).when(open,e=>e.child(v_flex().w_full().pl(10).gap(4).children(mine.map(agentCard))));}).filter(Boolean);
+const STATUS={working:["WORKING",0],blocked:["NEEDS YOU",1],done:["FINISHED",0],idle:["IDLE",2]};
+function agentCard(a){const c=pal(),now=Date.now(),[label,tone]=STATUS[a.status]??[String(a.status).toUpperCase(),2],tint=[c.ink,c.danger,c.faint][tone],peer=peerName(a.address),when=ago(a.since,now);
+  return v_flex().id("agent-"+a.address).w_full().flex_none().p(8).gap(4).border_l(3).border_color(a.focused?c.ink:a.status==="blocked"?c.danger:c.edge).bg(a.focused?theme().selected:c.well).cursor_pointer().hover(s=>s.bg(theme().hover)).when(!a.focused&&isStale(a,now),e=>e.opacity(0.55))
+    .on_click((_e,cx)=>{goAgent(a);cx.notify();}).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("agent",{terminal:a.address,pinned:a.pinned});})
+    .child(h_flex().w_full().gap(6).items_center().child(signal(a.status)).child(txt(agentName(a),12).truncate().flex_1().min_w(0)).child(txt(label,10,tint).flex_none()))
+    .child(h_flex().w_full().gap(6).items_center().child(txt(a.address+(peer?" · "+peer:""),10,c.faint).truncate().flex_1().min_w(0)).when(!!when,e=>e.child(txt(when,10,c.faint).flex_none())));}
+function neighbours(ss,id){const s=ss.find(x=>x.id===id);if(!s)return{};const m=ss.filter(x=>x.machine===s.machine),i=m.indexOf(s);return{up:m[i-1],down:m[i+1]};}
+function moveSpace(id,dir){const n=neighbours(spaces(),id)[dir];if(!n)return;try{Promise.resolve(run("space.move",{id,index:n.index})).catch(()=>{});}catch{}}
+function tap(id,label,color,f){return div().id(id).flex_none().px(3).cursor_pointer().hover(st=>st.bg(theme().hover)).on_mouse_down("left",(_e,cx)=>cx.stop_propagation()).on_click((_e,cx)=>{cx.stop_propagation();f();cx.notify();}).child(txt(label,11,color));}
+function companions(all,ss,hov,setHov){const c=pal(),folded=shared("fallout2.folded")??[],known=new Set(ss.map(s=>s.id));
+  const groups=ss.map(s=>{const mine=all.filter(a=>a.space===s.id),empty=!mine.length,open=!empty&&(s.active||!folded.includes(s.id)),n=groupCounts(mine),{up,down}=neighbours(ss,s.id);
+    const target={id:s.id,canUp:!!up,canDown:!!down,active:s.active};
+    const head=h_flex().id("group-"+s.id).w_full().flex_none().gap(6).items_center().py(4).on_hover((h,cx)=>setHov(s.id,h,cx)).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("space",target);})
+      .child(empty||s.active?txt(s.active?"▣":"",11,c.faint).w(11).flex_none():tap("fold-"+s.id,open?"▾":"▸",c.faint,()=>setShared("fallout2.folded",open?[...folded,s.id]:folded.filter(x=>x!==s.id))))
+      .child(div().id("name-"+s.id).min_w(0).cursor_pointer().on_mouse_down("left",(_e,cx)=>cx.stop_propagation()).on_click((_e,cx)=>{cx.stop_propagation();if(!s.active){run("space.select",{id:s.id});cx.notify();}}).child(txt(s.name.toUpperCase(),11).truncate()))
+      .child(div().flex_1())
+      .when(empty,e=>e.child(txt("no agents yet",10,c.faint)))
+      .children([["working","●",c.ink],["blocked","◆",c.danger],["done","✓",c.ink],["idle","○",c.faint]].filter(([k])=>n[k]).map(([k,g,col])=>txt(g+" "+n[k],10,col).flex_none()))
+      .when(hov===s.id,e=>e.when(!!up,x=>x.child(tap("up-"+s.id,"↑",c.faint,()=>moveSpace(s.id,"up")))).when(!!down,x=>x.child(tap("down-"+s.id,"↓",c.faint,()=>moveSpace(s.id,"down")))).child(tap("more-"+s.id,"⋯",c.faint,()=>menu("space",target))));
+    return v_flex().w_full().flex_none().gap(4).child(head).when(open,e=>e.child(v_flex().w_full().pl(10).gap(4).children(mine.map(agentCard))));});
   return [...groups,...all.filter(a=>!known.has(a.space)).map(agentCard)];}
 
 class Top {
@@ -41,10 +52,11 @@ class Top {
   }
 }
 class Sidebar {
-  init(_p,cx){this.w=280;watchContext(cx,()=>true);}
+  init(_p,cx){this.w=280;this.hov=null;watchContext(cx,()=>true);cx.timer.every(30000,cx=>{if((shared("fallout2.section")??"DATA")==="DATA")cx.notify();});}
+  setHov(id,hovered,cx){if(hovered){if(this.hov!==id){this.hov=id;cx.notify();}}else if(this.hov===id){this.hov=null;cx.notify();}}
   render(){const c=pal(),mode=shared("fallout2.section")??"DATA",all=agents(),ss=spaces();setAgentOrder(all.map(a=>a.address));
     let content=v_flex().w_full().gap(5);
-    if(mode==="DATA")content=content.child(rule("SETTLEMENTS / WORKSPACES")).children(ss.map(s=>card("space-"+s.id,(s.active?"▣ ":"□ ")+s.name,machineName(s.machine)+" · "+s.tabs.length+" quests · "+(s.status??"no agents"),()=>run("space.select",{id:s.id}),s.active).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("space",{id:s.id});}))).child(btn("new-space","+ SETTLEMENT",()=>run("space.new",{argv:["claude"]}))).child(rule("COMPANIONS / LIVE AGENTS")).children(companions(all,ss)).when(!all.length,e=>e.child(txt("No agents reporting status.",11,c.faint)));
+    if(mode==="DATA")content=content.child(rule("SETTLEMENTS / COMPANIONS")).children(companions(all,ss,this.hov,(id,h,cx)=>this.setHov(id,h,cx))).when(!all.length,e=>e.child(txt("No agents reporting status.",11,c.faint))).child(btn("new-space","+ SETTLEMENT",()=>run("space.new",{argv:["claude"]})));
     if(mode==="STAT"){const needs=all.filter(a=>a.status==="blocked"||a.status==="done");content=content.child(rule("LIVE OPERATIONS")).child(h_flex().gap(12).items_center().child(div().id("service-bot").cursor_pointer().tooltip("Pet the field service robot.").on_click(()=>{award("Good Neighbor");open("dossier",{secret:"robot"});}).child(emblem("robot",104))).child(v_flex().gap(8).child(txt(ss.length+" SETTLEMENTS",12)).child(txt(all.length+" COMPANIONS",12)).child(txt(needs.length+" OBJECTIVES",12))))
       .child(txt("Counts above come from Herdr.",10,c.faint)).child(rule("STATUS / REAL AGENT REPORTS")).children(["working","blocked","done","idle"].map(s=>h_flex().h(25).gap(8).items_center().child(signal(s)).child(txt(s,12)).child(div().flex_1()).child(txt(all.filter(a=>a.status===s).length,15))))
       .child(rule("ATTENTION OBJECTIVES")).children(needs.map(a=>card("objective-"+a.address,agentName(a),a.status==="blocked"?"Needs your input · "+a.address:"Finished unseen · "+a.address,()=>goAgent(a))))
@@ -69,7 +81,7 @@ class Footer {
 class Menu {
   render(){const c=pal(),p=props()??{},t=p.target??{},entries=[];const action=(label,f)=>entries.push({label,f});
     if(p.kind==="layouts"){const all=layouts();for(const name of all.filter(n=>!(REPLACED[n]&&all.includes(REPLACED[n]))))action((shared("layout")===name?"▣ ":"□ ")+title(name),()=>run("layout.switch",{name}));}
-    if(p.kind==="space"){action("Rename settlement…",()=>run("space.rename",{id:t.id}));action("New quest",()=>run("tab.new",{space:t.id,argv:["claude"]}));action("Close settlement…",()=>run("space.close",{id:t.id}));}
+    if(p.kind==="space"){if(!t.active)action("Switch here",()=>run("space.select",{id:t.id}));action("New quest",()=>run("tab.new",{space:t.id,argv:["claude"]}));action("Rename settlement…",()=>run("space.rename",{id:t.id}));if(t.canUp)action("Move up",()=>moveSpace(t.id,"up"));if(t.canDown)action("Move down",()=>moveSpace(t.id,"down"));action("Close settlement…",()=>run("space.close",{id:t.id}));}
     if(p.kind==="tab"){action("Rename quest…",()=>run("tab.rename",{id:t.id}));action(t.settled?"Resume quest":"Park quest (keep running)",()=>run(t.settled?"tab.unsettle":"tab.settle",{id:t.id}));action("Close quest…",()=>run("tab.close",{id:t.id}));}
     if(p.kind==="agent"){action("Focus companion",()=>run("agent.focus",{terminal:t.terminal}));action("Peek at terminal",()=>run("terminal.peek",{terminal:t.terminal}));action(t.pinned?"Unpin companion":"Pin companion",()=>run("terminal.pin",{terminal:t.terminal,pinned:!t.pinned}));}
     if(p.kind==="pane"){if(t.pane){action("Split right",()=>run("pane.split",{pane:t.pane,direction:"right",argv:["claude"]}));action("Split down",()=>run("pane.split",{pane:t.pane,direction:"down",argv:["claude"]}));action("Zoom pane",()=>run("pane.zoom",{pane:t.pane}));action("Close pane…",()=>run("pane.close",{pane:t.pane}));}if(t.terminal)action("Peek terminal",()=>run("terminal.peek",{terminal:t.terminal}));}
