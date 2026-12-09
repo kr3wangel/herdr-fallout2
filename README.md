@@ -6,10 +6,22 @@
 
 ## What this fork adds
 
-- **Settlement groups on DATA.** Companions are grouped under a header per settlement, showing
-  the agent count, instead of one list in order of creation. Click a header to fold it. A
-  folded group still flags blocked or finished agents. The settlement you're viewing always
-  stays open, and fold state is remembered.
+- **Settlements and companions in one list on DATA.** The separate settlement list is gone; each
+  settlement is a group header with its companions under it.
+  - Click the name to switch to it, the arrow to fold it. The settlement you're viewing always
+    stays open, and fold state is remembered.
+  - The header shows status counts: `●` working, `◆` needs you, `✓` finished, `○` idle.
+  - Hover a header for `↑ ↓` to reorder settlements and `⋯` for its menu (also on right-click):
+    switch, new quest, rename, move, close.
+  - `+ SETTLEMENT` sits at the bottom of the list.
+- **Status-first companion cards.** Each card shows a status label (`WORKING`, `NEEDS YOU`,
+  `FINISHED`, `IDLE`) and how long ago its status last changed. Blocked companions get an orange
+  edge, and ones idle or finished for over a day are dimmed.
+- **Vault-Tec settlements.** Right-click a settlement and choose **Assign to Vault-Tec**, then
+  use the `VAULT-TEC: SHOWN / HIDDEN` button at the bottom of the sidebar to hide those
+  settlements and their companions from DATA and from next/previous companion navigation. The
+  settlement you're viewing always shows. While hidden, the button shows `◆ n` when n of them are
+  blocked or finished. MAP and STAT still show everything.
 - **Claude by default.** New settlements, quests and splits opened from the layout start
   `claude` instead of a plain shell, so `claude` must be on your `PATH`.
 - **Clearance levels in the password trainer.** The hacking game now has four levels: NOVICE
