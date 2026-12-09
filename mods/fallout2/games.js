@@ -1,13 +1,15 @@
 import { shared,setShared } from "herdr";
 import { div,h_flex,v_flex,pal,txt,root,btn,shell,award } from "./kit.js";
-import { newHack,guess,bracket,newSalvage,move,MAP } from "./game.js";
+import { newHack,guess,bracket,newSalvage,move,MAP,LEVELS,WINS_TO_LEVEL,progress } from "./game.js";
 export class Hacking {
   init(){this.reset();}
-  reset(){this.g=newHack();}
+  reset(){this.g=newHack(Math.random,shared("fallout2.hackLevel")??0);}
+  finish(won){const r=progress(shared("fallout2.hackLevel")??0,shared("fallout2.hackStreak")??0,won);setShared("fallout2.hackLevel",r.level);setShared("fallout2.hackStreak",r.streak);if(r.promoted){this.g.log.push("CLEARANCE UPGRADED / "+LEVELS[r.level].name);award("Clearance "+LEVELS[r.level].name);}}
   render(){const c=pal(),g=this.g;
     const body=v_flex().gap(10).child(txt("ROBCO / PASSWORD TRAINING",20)).child(txt("SIMULATOR · No connection to your terminals or credentials",11,c.faint))
     .child(h_flex().gap(8).items_center().child(txt("ATTEMPTS "+"■ ".repeat(g.tries)+"□ ".repeat(4-g.tries),15)).child(div().flex_1()).child(btn("reset","NEW SEED",()=>this.reset())))
-    .child(h_flex().gap(16).items_start().child(v_flex().w(300).gap(3).children(g.words.map((w,i)=>h_flex().gap(8).items_center().child(txt("0x"+(0xf000+i*12).toString(16).toUpperCase(),11,c.faint)).child(btn("word-"+w,g.removed.includes(w)?"....":w,()=>{if(guess(g,w)&&g.state==="won"){award("Hacker");setShared("fallout2.hackWins",(shared("fallout2.hackWins")??0)+1);}},g.guesses.includes(w)).h(24)).child(txt(["#!;.*","^|%:!","?.:/*"][i%3],12,c.faint)))))
+    .child((()=>{const lv=shared("fallout2.hackLevel")??0,st=shared("fallout2.hackStreak")??0;return txt("CLEARANCE: "+LEVELS[lv].name+(lv<LEVELS.length-1?" · "+st+"/"+WINS_TO_LEVEL+" TO "+LEVELS[lv+1].name:" · STREAK "+st),12,c.faint);})())
+    .child(h_flex().gap(16).items_start().child(v_flex().w(300).gap(3).children(g.words.map((w,i)=>h_flex().gap(8).items_center().child(txt("0x"+(0xf000+i*12).toString(16).toUpperCase(),11,c.faint)).child(btn("word-"+w,g.removed.includes(w)?"....":w,()=>{if(guess(g,w)&&g.state!=="play"){if(g.state==="won"){award("Hacker");setShared("fallout2.hackWins",(shared("fallout2.hackWins")??0)+1);}this.finish(g.state==="won");}},g.guesses.includes(w)).h(24)).child(txt(["#!;.*","^|%:!","?.:/*"][i%3],12,c.faint)))))
     .child(v_flex().flex_1().min_w(0).gap(8).child(txt("TERMINAL OUTPUT",11,c.faint)).children(g.log.slice(-9).map(s=>txt(s,12))).child(div().flex_1()).child(txt("Paired brackets hide assistance.",11,c.faint)).child(h_flex().gap(8).children(["<._.>","[!;!]","{:@:}"].map((s,i)=>btn("bracket-"+i,g.used.includes(i)?".....":s,()=>bracket(g,i)))))))
     .child(txt(g.state==="won"?"CERTIFICATE STORED IN INV. You may safely eject.":g.state==="lost"?"Lockout affects only this game. NEW SEED resets it.":"COLD vs CORD = 3/4. A matching letter in another position does not count.",11,c.faint));
     return shell("HOLOTAPE 01 / SECURITY TRAINER",body);
