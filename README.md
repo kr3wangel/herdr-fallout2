@@ -1,5 +1,62 @@
 # Fallout 2
 
+> **This is kr3wangel's personal fork of [orescek/herdr-fallout2](https://github.com/orescek/herdr-fallout2).**
+> See [What this fork adds](#what-this-fork-adds) and [Working on this fork](#working-on-this-fork).
+> Everything below those sections is the upstream README.
+
+## What this fork adds
+
+- **Settlement groups on DATA.** Companions are grouped under a header per settlement, showing
+  the agent count, instead of one list in order of creation. Click a header to fold it. A
+  folded group still flags blocked or finished agents. The settlement you're viewing always
+  stays open, and fold state is remembered.
+- **Claude by default.** New settlements, quests and splits opened from the layout start
+  `claude` instead of a plain shell, so `claude` must be on your `PATH`.
+- **Clearance levels in the password trainer.** The hacking game now has four levels: NOVICE
+  (4 letters), ADVANCED (5), EXPERT (6) and MASTER (7). Three wins in a row moves you up one
+  level, and a loss resets the count. Each board mixes decoys close to the password with random ones.
+- **`scripts/sync.sh`**, which installs this repo into Herdr (see below).
+
+## Working on this fork
+
+Herdr doesn't download layouts or mods. It loads whatever is in `~/.config/herdr-app/`. This repo
+is the source, and `scripts/sync.sh` copies it there:
+
+```
+upstream (orescek)  ──git fetch upstream──▶  this repo  ──scripts/sync.sh──▶  ~/.config/herdr-app/  ◀── Herdr reads this
+```
+
+**Install on a new machine**
+
+```sh
+git clone https://github.com/kr3wangel/herdr-fallout2.git
+cd herdr-fallout2
+./scripts/sync.sh
+herdr-app do layout.switch '{"name":"fallout2"}'
+```
+
+The sync script copies `mods/fallout2/`, `layouts/fallout2.*` and `themes/*.json`, then runs
+`herdr-app check` on the mod. Set `HERDR_APP_HOME` to install somewhere other than `~/.config/herdr-app`.
+
+**Make a change:** edit files here, run `./scripts/sync.sh`, then commit. Don't edit the
+installed copy in `~/.config/herdr-app/mods/fallout2/`, because the next sync overwrites it.
+Herdr updates leave this mod alone; they only replace Herdr's built-in layouts and mods.
+
+**Pull in upstream changes**
+
+```sh
+git remote add upstream https://github.com/orescek/herdr-fallout2.git   # once
+git fetch upstream
+git rebase upstream/main          # replay this fork's commits on top of upstream
+./scripts/sync.sh
+git push --force-with-lease
+```
+
+A conflict comes up only where upstream changed the same lines as this fork. Upstream is itself
+a fork of avihut/herdr-fallout, so following it also brings in avihut's changes.
+
+---
+
 A fork of **[herdr-fallout](https://github.com/avihut/herdr-fallout/tree/main)** by Avihu Turzion.
 
 The main credit goes to him: the Pip-Boy field console, the layout, both holotape games, the
