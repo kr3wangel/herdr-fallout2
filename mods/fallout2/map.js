@@ -102,7 +102,7 @@ function clock(ts) {
   return Number.isNaN(d.getTime()) ? "unknown" : d.toLocaleTimeString();
 }
 
-function agentName(a) { return a.title || a.program?.name || a.app || a.address; }
+function agentName(a) { return a.pane_name || a.title || a.program?.name || a.app || a.address; }
 
 function ctxTip(a, e) {
   const peer = /** @type {Record<string, any>} */ (shared(PEER_KEY) ?? {})[a.address];

@@ -17,10 +17,13 @@
 - **Status-first companion cards.** Each card shows a status label (`WORKING`, `NEEDS YOU`,
   `FINISHED`, `IDLE`) and how long ago its status last changed. Blocked companions get an orange
   edge, and ones idle or finished for over a day are dimmed.
+- **Rename companions.** Right-click a companion and choose **Rename companion…**. The name
+  replaces Claude's title on DATA and MAP and belongs to the pane, so it survives restarting the
+  agent there. Rename to nothing to go back to the title.
 - **Vault-Tec settlements.** Right-click a settlement and choose **Assign to Vault-Tec**, then
-  use the `VAULT-TEC: SHOWN / HIDDEN` button at the bottom of the sidebar to hide those
+  use the `VAULT-TEC: ON / OFF` button at the bottom of the sidebar to hide those
   settlements and their companions from DATA and from next/previous companion navigation. The
-  settlement you're viewing always shows. While hidden, the button shows `◆ n` when n of them are
+  settlement you're viewing always shows. While off, the button shows `◆ n` when n of them are
   blocked or finished. MAP and STAT still show everything.
 - **Claude by default.** New settlements, quests and splits opened from the layout start
   `claude` instead of a plain shell, so `claude` must be on your `PATH`.
