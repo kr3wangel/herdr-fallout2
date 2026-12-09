@@ -16,6 +16,16 @@ function goAgent(a){run("agent.focus",{terminal:a.address});}
 function emblem(name,size=50){return svg("mods/fallout2/assets/"+name+".svg").size(size).text_color(pal().ink);}
 function card(id,label,sub,action,on=false){const c=pal();return v_flex().id(id).w_full().flex_none().p(8).gap(4).border_l(3).border_color(on?c.ink:c.edge).bg(on?theme().selected:c.well).cursor_pointer().hover(s=>s.bg(theme().hover)).on_click((e,cx)=>{action?.();cx.notify();}).child(txt(label,12).truncate()).child(txt(sub,10,c.faint).truncate());}
 function machineName(m){return m??"LOCAL";}
+function agentCard(a){return card("agent-"+a.address,agentName(a),a.address+(peerName(a.address)?" · "+peerName(a.address):"")+" · "+a.status,()=>goAgent(a),a.focused).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("agent",{terminal:a.address,pinned:a.pinned});});}
+function companions(all,ss){const c=pal(),folded=shared("fallout2.folded")??[],known=new Set(ss.map(s=>s.id));
+  const groups=ss.map(s=>{const mine=all.filter(a=>a.space===s.id);if(!mine.length)return null;
+    const open=s.active||!folded.includes(s.id),flag=mine.find(a=>a.status==="blocked")??mine.find(a=>a.status==="done");
+    const head=h_flex().id("group-"+s.id).w_full().flex_none().gap(6).items_center().py(4).cursor_pointer().hover(st=>st.bg(theme().hover))
+      .on_click((_e,cx)=>{if(s.active)return;setShared("fallout2.folded",open?[...folded,s.id]:folded.filter(x=>x!==s.id));cx.notify();})
+      .child(txt(s.active?"▣":open?"▾":"▸",11,c.faint)).child(txt(s.name.toUpperCase(),11)).child(txt("· "+mine.length+(mine.length===1?" agent":" agents"),10,c.faint))
+      .when(!open&&!!flag,e=>e.child(signal(flag?.status)));
+    return v_flex().w_full().flex_none().gap(4).child(head).when(open,e=>e.child(v_flex().w_full().pl(10).gap(4).children(mine.map(agentCard))));}).filter(Boolean);
+  return [...groups,...all.filter(a=>!known.has(a.space)).map(agentCard)];}
 
 class Top {
   init(){this.taps=0;}
@@ -34,7 +44,7 @@ class Sidebar {
   init(_p,cx){this.w=280;watchContext(cx,()=>true);}
   render(){const c=pal(),mode=shared("fallout2.section")??"DATA",all=agents(),ss=spaces();setAgentOrder(all.map(a=>a.address));
     let content=v_flex().w_full().gap(5);
-    if(mode==="DATA")content=content.child(rule("SETTLEMENTS / WORKSPACES")).children(ss.map(s=>card("space-"+s.id,(s.active?"▣ ":"□ ")+s.name,machineName(s.machine)+" · "+s.tabs.length+" quests · "+(s.status??"no agents"),()=>run("space.select",{id:s.id}),s.active).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("space",{id:s.id});}))).child(btn("new-space","+ SETTLEMENT",()=>run("space.new",{}))).child(rule("COMPANIONS / LIVE AGENTS")).children(all.map(a=>card("agent-"+a.address,agentName(a),a.address+(peerName(a.address)?" · "+peerName(a.address):"")+" · "+a.status+" · "+a.space_name,()=>goAgent(a),a.focused).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("agent",{terminal:a.address,pinned:a.pinned});}))).when(!all.length,e=>e.child(txt("No agents reporting status.",11,c.faint)));
+    if(mode==="DATA")content=content.child(rule("SETTLEMENTS / WORKSPACES")).children(ss.map(s=>card("space-"+s.id,(s.active?"▣ ":"□ ")+s.name,machineName(s.machine)+" · "+s.tabs.length+" quests · "+(s.status??"no agents"),()=>run("space.select",{id:s.id}),s.active).on_mouse_down("right",(_e,cx)=>{cx.stop_propagation();menu("space",{id:s.id});}))).child(btn("new-space","+ SETTLEMENT",()=>run("space.new",{}))).child(rule("COMPANIONS / LIVE AGENTS")).children(companions(all,ss)).when(!all.length,e=>e.child(txt("No agents reporting status.",11,c.faint)));
     if(mode==="STAT"){const needs=all.filter(a=>a.status==="blocked"||a.status==="done");content=content.child(rule("LIVE OPERATIONS")).child(h_flex().gap(12).items_center().child(div().id("service-bot").cursor_pointer().tooltip("Pet the field service robot.").on_click(()=>{award("Good Neighbor");open("dossier",{secret:"robot"});}).child(emblem("robot",104))).child(v_flex().gap(8).child(txt(ss.length+" SETTLEMENTS",12)).child(txt(all.length+" COMPANIONS",12)).child(txt(needs.length+" OBJECTIVES",12))))
       .child(txt("Counts above come from Herdr.",10,c.faint)).child(rule("STATUS / REAL AGENT REPORTS")).children(["working","blocked","done","idle"].map(s=>h_flex().h(25).gap(8).items_center().child(signal(s)).child(txt(s,12)).child(div().flex_1()).child(txt(all.filter(a=>a.status===s).length,15))))
       .child(rule("ATTENTION OBJECTIVES")).children(needs.map(a=>card("objective-"+a.address,agentName(a),a.status==="blocked"?"Needs your input · "+a.address:"Finished unseen · "+a.address,()=>goAgent(a))))
