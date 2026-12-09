@@ -98,3 +98,24 @@ other screens. No other data source is added; `since` comes from Herdr's `agents
 - The context-window gauge on cards (still on MAP).
 - Drag-and-drop reordering.
 - Changes to STAT, MAP, INV, RADIO screens.
+
+## Addendum: Vault-Tec settlements (hide/show)
+
+Some settlements are side projects the user wants out of the DATA list most of the time, without
+the UI saying what they are. They're called **Vault-Tec** settlements.
+
+- **Marking:** the `space` menu gains `Assign to Vault-Tec` / `Unassign from Vault-Tec` (one or the
+  other, by current state), placed just before `Close settlement…`. Stored as a list of space ids in
+  `shared("fallout2.vaulttec")`, like `fallout2.folded`.
+- **Toggle:** a third bottom button after PHOSPHOR, same `btn()` style:
+  `VAULT-TEC: SHOWN` / `VAULT-TEC: HIDDEN`, flipping `shared("fallout2.vaulttecHidden")` (boolean,
+  default false = shown). When hidden and any agent in a hidden settlement is `blocked` or `done`,
+  the label appends ` ◆ n` (n = that count).
+- **When hidden:** Vault-Tec settlements (header and agents) are left out of the DATA list, and
+  their agents are left out of `setAgentOrder(...)` so next/prev agent navigation skips them. The
+  active settlement is always shown even if it's Vault-Tec. Ungrouped agents (unknown space) are
+  unaffected.
+- **Unchanged:** MAP, STAT, the footer objectives count, Herdr's own space switching, and the
+  `↑ ↓` neighbour logic (moves still count hidden settlements as neighbours; that's acceptable).
+- **Pure helper** in `sidebar.js`: `visibleSpaces(spaces, vaultIds, hidden)` returns spaces to show
+  (all when `!hidden`; otherwise those not in `vaultIds`, plus the active one). Unit-test it.

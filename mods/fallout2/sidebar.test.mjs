@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ago, groupCounts, isStale } from "./sidebar.js";
+import { ago, groupCounts, isStale, visibleSpaces } from "./sidebar.js";
 
 const S=1000,M=60*S,H=60*M,now=1_000_000_000_000;
 
@@ -34,4 +34,12 @@ test("isStale",()=>{
   assert.equal(isStale(ag("working",now-48*H),now),false);
   assert.equal(isStale(ag("blocked",now-48*H),now),false);
   assert.equal(isStale(ag("idle",null),now),false);
+});
+
+test("visibleSpaces",()=>{
+  const ss=[{id:"a"},{id:"b",active:true},{id:"c"}];
+  assert.deepEqual(visibleSpaces(ss,["a","c"],false),ss);
+  assert.deepEqual(visibleSpaces(ss,["a","c"],true),[ss[1]]);
+  assert.deepEqual(visibleSpaces(ss,["b","c"],true),[ss[0],ss[1]]);
+  assert.deepEqual(visibleSpaces(ss,[],true),ss);
 });
